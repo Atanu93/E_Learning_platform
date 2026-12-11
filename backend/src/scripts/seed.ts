@@ -1,10 +1,17 @@
 import bcrypt from "bcryptjs";
+import mongoose from "mongoose";
+
 import { connectDatabase } from "../config/database.js";
+import { env } from "../config/environment.js";
+
 import { Course } from "../models/Course.js";
 import { Quiz } from "../models/Quiz.js";
 import { User } from "../models/User.js";
+import { RefreshToken } from "../models/RefreshToken.js";
+import { ChatMessage } from "../models/ChatMessage.js";
 
 const shouldReset = process.argv.includes("--reset");
+const confirmReset = process.argv.includes("--confirm-reset");
 
 const courses = [
     {
@@ -45,7 +52,6 @@ const courses = [
             },
         ],
     },
-
     {
         _id: "course_002",
         title: "React.js for Modern Web Development",
@@ -62,7 +68,6 @@ const courses = [
         tags: ["react", "javascript", "frontend", "intermediate"],
         modules: [],
     },
-
     {
         _id: "course_003",
         title: "Python for Data Science",
@@ -79,7 +84,6 @@ const courses = [
         tags: ["python", "data-science", "analytics", "intermediate"],
         modules: [],
     },
-
     {
         _id: "course_004",
         title: "Node.js & Express Backend Development",
@@ -96,7 +100,6 @@ const courses = [
         tags: ["nodejs", "express", "backend", "api"],
         modules: [],
     },
-
     {
         _id: "course_005",
         title: "MongoDB NoSQL Database",
@@ -113,7 +116,6 @@ const courses = [
         tags: ["mongodb", "database", "nosql", "beginner"],
         modules: [],
     },
-
     {
         _id: "course_006",
         title: "TypeScript Advanced Patterns",
@@ -130,7 +132,6 @@ const courses = [
         tags: ["typescript", "programming", "advanced", "types"],
         modules: [],
     },
-
     {
         _id: "course_007",
         title: "Machine Learning Fundamentals",
@@ -147,7 +148,6 @@ const courses = [
         tags: ["machine-learning", "python", "ai", "advanced"],
         modules: [],
     },
-
     {
         _id: "course_008",
         title: "Web Design with Tailwind CSS",
@@ -164,7 +164,6 @@ const courses = [
         tags: ["css", "design", "tailwind", "beginner"],
         modules: [],
     },
-
     {
         _id: "course_009",
         title: "MERN Stack Complete Guide",
@@ -181,7 +180,6 @@ const courses = [
         tags: ["mern", "javascript", "fullstack", "advanced"],
         modules: [],
     },
-
     {
         _id: "course_010",
         title: "Git & GitHub Mastery",
@@ -227,7 +225,8 @@ const quizzes = [
             },
             {
                 id: "q_002",
-                questionText: "Is JavaScript a statically typed language?",
+                questionText:
+                    "Is JavaScript a statically typed language?",
                 questionType: "true-false",
                 options: ["True", "False"],
                 correctAnswer: "False",
@@ -252,17 +251,20 @@ const quizzes = [
             },
             {
                 id: "q_004",
-                questionText: "What is the difference between == and ===?",
+                questionText:
+                    "What is the difference between == and ===?",
                 questionType: "short-answer",
                 options: [],
-                correctAnswer: "=== checks both value and type, == only checks value",
+                correctAnswer:
+                    "=== checks both value and type, == only checks value",
                 explanation:
                     "=== is the strict equality operator that checks type equality as well.",
                 points: 15,
             },
             {
                 id: "q_005",
-                questionText: "How do you create a function in JavaScript?",
+                questionText:
+                    "How do you create a function in JavaScript?",
                 questionType: "multiple-choice",
                 options: [
                     "function myFunc() {}",
@@ -277,7 +279,6 @@ const quizzes = [
             },
         ],
     },
-
     {
         _id: "quiz_002",
         courseId: "course_002",
@@ -296,7 +297,8 @@ const quizzes = [
                     "A database",
                     "A styling library",
                 ],
-                correctAnswer: "A JavaScript library for building UI",
+                correctAnswer:
+                    "A JavaScript library for building UI",
                 explanation:
                     "React is a JavaScript library developed by Facebook for building user interfaces using components.",
                 points: 10,
@@ -314,18 +316,19 @@ const quizzes = [
             },
         ],
     },
-
     {
         _id: "quiz_003",
         courseId: "course_003",
         title: "Python for Data Science Quiz",
-        description: "Test your Python and data science concepts",
+        description:
+            "Test your Python and data science concepts",
         passingScore: 70,
         totalPoints: 100,
         questions: [
             {
                 id: "q_201",
-                questionText: "What is Pandas primarily used for?",
+                questionText:
+                    "What is Pandas primarily used for?",
                 questionType: "multiple-choice",
                 options: [
                     "Data manipulation and analysis",
@@ -333,7 +336,8 @@ const quizzes = [
                     "Web development",
                     "Image processing",
                 ],
-                correctAnswer: "Data manipulation and analysis",
+                correctAnswer:
+                    "Data manipulation and analysis",
                 explanation:
                     "Pandas is a Python library for data manipulation, cleaning, and analysis.",
                 points: 10,
@@ -344,22 +348,45 @@ const quizzes = [
 
 const runSeed = async (): Promise<void> => {
     try {
+        // Never allow the seed script to run in production.
+        if (env.NODE_ENV === "production") {
+            throw new Error(
+                "Database seeding is disabled in production."
+            );
+        }
+
+        // Require an additional confirmation flag before deleting data.
+        if (shouldReset && !confirmReset) {
+            throw new Error(
+                "Reset cancelled. Add --confirm-reset to confirm database deletion."
+            );
+        }
+
         await connectDatabase();
 
         if (shouldReset) {
-            console.log("Reset mode enabled. Clearing existing data...");
+            console.log(
+                "Reset mode enabled. Clearing existing application data..."
+            );
 
             await Promise.all([
                 Course.deleteMany({}),
                 Quiz.deleteMany({}),
                 User.deleteMany({}),
+                RefreshToken.deleteMany({}),
+                ChatMessage.deleteMany({}),
             ]);
 
-            console.log("Existing course, quiz and user data cleared.");
+            console.log(
+                "Existing course, quiz, user, refresh-token and chat-message data cleared."
+            );
         }
 
+        // Insert courses that do not already exist.
         const existingCourseIds = new Set(
-            (await Course.find({}, { _id: 1 }).lean()).map((course) => course._id)
+            (await Course.find({}, { _id: 1 }).lean()).map(
+                (course) => course._id
+            )
         );
 
         const newCourses = courses.filter(
@@ -370,11 +397,16 @@ const runSeed = async (): Promise<void> => {
             await Course.insertMany(newCourses);
             console.log(`Inserted ${newCourses.length} courses.`);
         } else {
-            console.log("Courses already exist. Nothing inserted.");
+            console.log(
+                "Courses already exist. Nothing inserted."
+            );
         }
 
+        // Insert quizzes that do not already exist.
         const existingQuizIds = new Set(
-            (await Quiz.find({}, { _id: 1 }).lean()).map((quiz) => quiz._id)
+            (await Quiz.find({}, { _id: 1 }).lean()).map(
+                (quiz) => quiz._id
+            )
         );
 
         const newQuizzes = quizzes.filter(
@@ -385,9 +417,12 @@ const runSeed = async (): Promise<void> => {
             await Quiz.insertMany(newQuizzes);
             console.log(`Inserted ${newQuizzes.length} quizzes.`);
         } else {
-            console.log("Quizzes already exist. Nothing inserted.");
+            console.log(
+                "Quizzes already exist. Nothing inserted."
+            );
         }
 
+        // Create demo users.
         const password = "Password123!";
         const hashedPassword = await bcrypt.hash(password, 12);
 
@@ -397,7 +432,11 @@ const runSeed = async (): Promise<void> => {
                 name: "Alice Johnson",
                 email: "alice@example.com",
                 password: hashedPassword,
-                enrolledCourses: ["course_001", "course_002", "course_003"],
+                enrolledCourses: [
+                    "course_001",
+                    "course_002",
+                    "course_003",
+                ],
                 quizScores: [
                     {
                         quizId: "quiz_001",
@@ -405,23 +444,26 @@ const runSeed = async (): Promise<void> => {
                         score: 85,
                         totalPoints: 100,
                         percentage: 85,
-                        completedAt: new Date("2024-01-15T10:30:00Z"),
+                        completedAt: new Date(
+                            "2024-01-15T10:30:00Z"
+                        ),
                         attempts: 2,
                     },
                 ],
                 role: "student",
             },
-
             {
                 _id: "user_002",
                 name: "Bob Smith",
                 email: "bob@example.com",
                 password: hashedPassword,
-                enrolledCourses: ["course_004", "course_005"],
+                enrolledCourses: [
+                    "course_004",
+                    "course_005",
+                ],
                 quizScores: [],
                 role: "student",
             },
-
             {
                 _id: "user_003",
                 name: "Admin User",
@@ -434,7 +476,9 @@ const runSeed = async (): Promise<void> => {
         ];
 
         const existingUserIds = new Set(
-            (await User.find({}, { _id: 1 }).lean()).map((user) => user._id)
+            (await User.find({}, { _id: 1 }).lean()).map(
+                (user) => user._id
+            )
         );
 
         const newUsers = users.filter(
@@ -445,15 +489,24 @@ const runSeed = async (): Promise<void> => {
             await User.insertMany(newUsers);
             console.log(`Inserted ${newUsers.length} users.`);
         } else {
-            console.log("Users already exist. Nothing inserted.");
+            console.log(
+                "Users already exist. Nothing inserted."
+            );
         }
 
-        console.log("Database seeding completed successfully.");
-        console.log("Demo password for seeded users: Password123!");
+        console.log(
+            "Database seeding completed successfully."
+        );
     } catch (error) {
         console.error("Database seeding failed:", error);
         process.exitCode = 1;
+    } finally {
+        // Close the MongoDB connection even if seeding fails.
+        if (mongoose.connection.readyState !== 0) {
+            await mongoose.connection.close();
+            console.log("MongoDB connection closed.");
+        }
     }
 };
 
-runSeed();
+void runSeed();
