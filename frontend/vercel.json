@@ -1,0 +1,8 @@
+{
+    "rewrites": [
+        {
+            "source": "/api/:path*",
+            "destination": "https://e-learning-backend-ktve.onrender.com/api/:path*"
+        }
+    ]
+}
